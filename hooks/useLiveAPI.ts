@@ -106,7 +106,10 @@ export function useLiveAPI(options: LiveClientOptions): UseLiveAPIResults {
             throw new Error("config has not been set");
         }
         client.disconnect();
-        await client.connect(model, config);
+        const ok = await client.connect(model, config);
+        if (!ok) {
+            throw new Error("Could not connect to the live coach");
+        }
     }, [client, config, model]);
 
     const disconnect = useCallback(async () => {

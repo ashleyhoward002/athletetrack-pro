@@ -70,7 +70,9 @@ export interface LiveClientEventTypes {
  * If you dont want to use react you can still use this.
  */
 export class GenAILiveClient extends EventEmitter<LiveClientEventTypes> {
-    protected client: GoogleGenAI;
+    // Created fresh for each connection with a new ephemeral token.
+    protected client: GoogleGenAI | null = null;
+    private readonly options: LiveClientOptions;
 
     private _status: "connected" | "disconnected" | "connecting" = "disconnected";
     public get status() {
@@ -95,7 +97,7 @@ export class GenAILiveClient extends EventEmitter<LiveClientEventTypes> {
 
     constructor(options: LiveClientOptions) {
         super();
-        this.client = new GoogleGenAI(options);
+        this.options = options;
         this.send = this.send.bind(this);
         this.onopen = this.onopen.bind(this);
         this.onerror = this.onerror.bind(this);
@@ -129,6 +131,16 @@ export class GenAILiveClient extends EventEmitter<LiveClientEventTypes> {
         };
 
         try {
+            // Each ephemeral token is single-use and expires quickly, so get a
+            // new one for every connection.
+            const { getToken, httpOptions, ...rest } = this.options;
+            const token = await getToken();
+            this.client = new GoogleGenAI({
+                ...rest,
+                apiKey: token,
+                // Ephemeral tokens are only supported on v1alpha in this SDK version.
+                httpOptions: { ...httpOptions, apiVersion: "v1alpha" },
+            });
             this._session = await this.client.live.connect({
                 model,
                 config,

@@ -1,7 +1,8 @@
 "use client";
 
-import { createContext, FC, ReactNode, useContext, useEffect, useState } from "react";
+import { createContext, FC, ReactNode, useContext } from "react";
 import { useLiveAPI, UseLiveAPIResults } from "@/hooks/useLiveAPI";
+import { LiveClientOptions } from "@/types/live-api";
 
 const LiveAPIContext = createContext<UseLiveAPIResults | undefined>(undefined);
 
@@ -9,35 +10,22 @@ export type LiveAPIProviderProps = {
     children: ReactNode;
 };
 
-export const LiveAPIProvider: FC<LiveAPIProviderProps> = ({ children }) => {
-    const [apiKey, setApiKey] = useState<string>("");
-
-    useEffect(() => {
-        // Fetch the API key from the authenticated server endpoint
-        fetch("/api/gemini-key")
-            .then((res) => res.json())
-            .then((data) => {
-                if (data.apiKey) {
-                    setApiKey(data.apiKey);
-                }
-            })
-            .catch((err) => console.error("Failed to fetch Gemini API key:", err));
-    }, []);
-
-    // Don't initialize the live API client until we have a key
-    if (!apiKey) {
-        return (
-            <LiveAPIContext.Provider value={undefined}>
-                {children}
-            </LiveAPIContext.Provider>
-        );
+// Asks the server for a short-lived, single-use Live API token.
+// The real Gemini API key stays on the server.
+async function fetchLiveToken(): Promise<string> {
+    const res = await fetch("/api/gemini-live-token", { method: "POST" });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.token) {
+        throw new Error(data.error || `Could not get a live coaching token (${res.status})`);
     }
+    return data.token as string;
+}
 
-    return <LiveAPIProviderInner apiKey={apiKey}>{children}</LiveAPIProviderInner>;
-};
+// Defined once at module level so useLiveAPI's client stays stable across renders.
+const liveClientOptions: LiveClientOptions = { getToken: fetchLiveToken };
 
-const LiveAPIProviderInner: FC<{ apiKey: string; children: ReactNode }> = ({ apiKey, children }) => {
-    const liveAPI = useLiveAPI({ apiKey });
+export const LiveAPIProvider: FC<LiveAPIProviderProps> = ({ children }) => {
+    const liveAPI = useLiveAPI(liveClientOptions);
 
     return (
         <LiveAPIContext.Provider value={liveAPI}>

@@ -22,9 +22,13 @@ import {
 } from "@google/genai";
 
 /**
- * the options to initiate the client, ensure apiKey is required
+ * Options to initiate the client. The client never holds the real API key:
+ * it calls `getToken` before each connection to get a short-lived, single-use
+ * ephemeral token minted by the server.
  */
-export type LiveClientOptions = GoogleGenAIOptions & { apiKey: string };
+export type LiveClientOptions = Omit<GoogleGenAIOptions, "apiKey"> & {
+    getToken: () => Promise<string>;
+};
 
 /** log types */
 export type StreamingLog = {
